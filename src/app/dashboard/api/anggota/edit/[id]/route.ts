@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { uploadImage, deleteImage } from "@/lib/storage";
+import { replaceImage } from "@/lib/storage";
 import { updateUser, getDataById } from "@/lib/firebase/services";
 import getAccessByRoleAndDivisi from "@/lib/utils/accessMapping";
 import { UserType } from "@/types";
@@ -30,16 +30,12 @@ export async function PATCH(
     let imageUrl: string | undefined = undefined;
 
     if (imageField && imageField instanceof File) {
-      // kalau ada image baru, hapus image lama dulu
-      if (oldImageUrl) {
-        await deleteImage(oldImageUrl, "images"); // bucket "images"
-      }
-
-      const uploadRes = await uploadImage(imageField, "users");
+      // Upload baru dulu; foto lama hanya dihapus kalau upload berhasil.
+      const uploadRes = await replaceImage(oldImageUrl, imageField, "users");
       if (!uploadRes.success) {
         return NextResponse.json(
           { success: false, message: uploadRes.error },
-          { status: 500 }
+          { status: 400 }
         );
       }
       imageUrl = uploadRes.url ?? "";

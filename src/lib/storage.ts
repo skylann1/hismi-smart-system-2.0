@@ -107,3 +107,17 @@ export async function deleteImage(urlOrPath: string, _bucket?: string): Promise<
     return { success: false, error: err instanceof Error ? err.message : String(err) };
   }
 }
+
+/**
+ * Ganti gambar: unggah yang baru DULU, hapus yang lama hanya jika unggahan berhasil.
+ * Kalau unggahan ditolak (tipe/ukuran/disk), gambar lama tetap utuh dan hasilnya success:false.
+ */
+export async function replaceImage(
+  oldUrl: string | null | undefined,
+  file: File,
+  folder: string
+): Promise<StorageResult> {
+  const uploaded = await uploadImage(file, folder);
+  if (uploaded.success && oldUrl) await deleteImage(oldUrl);
+  return uploaded;
+}

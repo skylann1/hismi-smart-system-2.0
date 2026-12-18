@@ -1,5 +1,5 @@
 import { NextResponse, NextRequest } from "next/server";
-import { uploadImage, deleteImage } from "@/lib/storage";
+import { replaceImage } from "@/lib/storage";
 import { updateDivisiDesc, getDataByNama } from "@/lib/firebase/services";
 import type { DivisiSettingsType } from "@/types";
 
@@ -47,19 +47,19 @@ export async function PATCH(
             image5: typeof oldImages?.image5 === 'string' ? oldImages.image5 : null,
         };
 
+        const failures: string[] = [];
         for (let i = 1; i <= 5; i++) {
             const key = `image${i}` as keyof typeof images;
             const file = formData.get(key) as File | null;
 
             if (file && file instanceof File) {
-                const oldUrl = images[key];
-                if (oldUrl) {
-                    await deleteImage(oldUrl, "images");
-                }
-
-                const uploadRes = await uploadImage(file, "divisi");
-                if (uploadRes.success) {
-                    images[key] = uploadRes.url ?? null;
+                // Upload baru dulu; gambar lama hanya dihapus kalau upload berhasil,
+                // jadi kalau ditolak URL lama tetap dipakai.
+                const uploadRes = await replaceImage(images[key], file, "divisi");
+                if (uploadRes.success && uploadRes.url) {
+                    images[key] = uploadRes.url;
+                } else {
+                    failures.push(`${key}: ${uploadRes.error ?? "upload gagal"}`);
                 }
             }
         }
@@ -81,6 +81,13 @@ export async function PATCH(
                     error: tryToUpdate.message,
                 },
                 { status: 500 }
+            );
+        }
+
+        if (failures.length > 0) {
+            return NextResponse.json(
+                { success: false, message: `Sebagian gambar ditolak: ${failures.join("; ")}`, data: updateData },
+                { status: 400 }
             );
         }
 

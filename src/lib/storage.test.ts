@@ -9,6 +9,7 @@ import {
   deleteImage,
   getUploadDir,
   MAX_IMAGE_BYTES,
+  replaceImage,
 } from "./storage";
 
 const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(32)]);
@@ -116,5 +117,29 @@ describe("deleteImage", () => {
   it("returns success:false (no throw) for a legacy supabase url", async () => {
     const res = await deleteImage("https://x.supabase.co/storage/v1/object/public/images/users/1.png");
     expect(res.success).toBe(false);
+  });
+});
+
+describe("replaceImage", () => {
+  it("uploads the new file and only then deletes the old one", async () => {
+    const { url: oldUrl } = await uploadImage(png(), "users");
+    const res = await replaceImage(oldUrl, png("baru.png"), "users");
+    expect(res.success).toBe(true);
+    expect(res.url).not.toBe(oldUrl);
+    const files = fs.readdirSync(path.join(dir, "users"));
+    expect(files).toEqual([path.basename(res.url!)]);
+  });
+
+  it("keeps the old file when the new upload is rejected", async () => {
+    const { url: oldUrl } = await uploadImage(png(), "users");
+    const fake = new File(["<script>"], "a.png", { type: "image/png" });
+    const res = await replaceImage(oldUrl, fake, "users");
+    expect(res.success).toBe(false);
+    expect(fs.existsSync(path.join(dir, "users", path.basename(oldUrl!)))).toBe(true);
+  });
+
+  it("works when there is no old image or it is a legacy url", async () => {
+    expect((await replaceImage(null, png(), "blog")).success).toBe(true);
+    expect((await replaceImage("https://x.supabase.co/storage/v1/object/public/images/blog/1.png", png(), "blog")).success).toBe(true);
   });
 });
