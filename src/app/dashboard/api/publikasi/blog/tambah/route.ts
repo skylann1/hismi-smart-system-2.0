@@ -1,6 +1,6 @@
 import { NextResponse, NextRequest } from "next/server";
 import { addBlog } from "@/lib/firebase/services";
-import { uploadImage } from "@/lib/supabase/services";
+import { uploadImage } from "@/lib/storage";
 
 export async function POST(req: NextRequest) {
     try {

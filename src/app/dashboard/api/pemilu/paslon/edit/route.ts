@@ -1,5 +1,5 @@
 import { updatePaslon, getPaslonById } from "@/lib/firebase/services";
-import { uploadImage, deleteImage } from "@/lib/supabase/services";
+import { uploadImage, deleteImage } from "@/lib/storage";
 import { NextRequest, NextResponse } from "next/server";
 
 // ... imports lainnya

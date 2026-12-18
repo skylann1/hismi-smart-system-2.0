@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getPaslonById, deletePaslon } from "@/lib/firebase/services";
-import { deleteImage } from "@/lib/supabase/services"; // Import fungsi delete image lu yang di part 3
+import { deleteImage } from "@/lib/storage"; // Import fungsi delete image lu yang di part 3
 
 // ... import lainnya
 

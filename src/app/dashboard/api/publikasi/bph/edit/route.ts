@@ -1,5 +1,5 @@
 import { NextResponse, NextRequest } from "next/server";
-import { uploadImage, deleteImage } from "@/lib/supabase/services";
+import { uploadImage, deleteImage } from "@/lib/storage";
 import { updateDivisiDesc, getDataByNama } from "@/lib/firebase/services";
 import { DivisiSettingsType } from "@/types";
 

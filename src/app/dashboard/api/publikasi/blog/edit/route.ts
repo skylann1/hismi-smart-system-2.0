@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { NextResponse, NextRequest } from "next/server";
 import { updateBlog, getDataById } from "@/lib/firebase/services";
-import { uploadImage, deleteImage } from "@/lib/supabase/services";
+import { uploadImage, deleteImage } from "@/lib/storage";
 
 export async function PATCH(req: NextRequest) {
     try {

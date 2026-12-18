@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { uploadImage, deleteImage } from "@/lib/supabase/services";
+import { uploadImage, deleteImage } from "@/lib/storage";
 import { updateUser, getDataById } from "@/lib/firebase/services";
 import getAccessByRoleAndDivisi from "@/lib/utils/accessMapping";
 import { UserType } from "@/types";

@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { uploadImage } from "@/lib/supabase/services"; // Pake service supabase lu
+import { uploadImage } from "@/lib/storage"; // Pake service supabase lu
 import { addPaslon } from "@/lib/firebase/services";
 
 export async function POST(req: NextRequest) {
