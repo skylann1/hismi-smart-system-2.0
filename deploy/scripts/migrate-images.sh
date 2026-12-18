@@ -11,9 +11,12 @@ tar --exclude=./node_modules --exclude=./.next --exclude=./.git -cf - . | tar -x
 cd /tmp/w
 
 export COREPACK_HOME=/tmp/corepack
+# stdout harus bersih: output --dump adalah file backup JSON. Matikan notifier npm/pnpm,
+# dan jalankan tsx langsung (bukan lewat `pnpm exec`) supaya tidak ada teks lain di stdout.
+export npm_config_update_notifier=false
 corepack enable --install-directory /tmp/bin >&2
 export PATH="/tmp/bin:$PATH"
 corepack prepare pnpm@10.26.1 --activate >&2
 pnpm install --frozen-lockfile >&2
 
-exec pnpm exec tsx scripts/migrate-images.ts "$@"
+exec ./node_modules/.bin/tsx scripts/migrate-images.ts "$@"

@@ -11,7 +11,7 @@ VOLUME="${VOLUME:-himsi_uploads}"
 STAMP="$(date -u +%Y%m%d-%H%M%S)"
 
 mkdir -p "$BACKUP_DIR"
-chmod 700 "$BACKUP_DIR"
+chmod 711 "$BACKUP_DIR"  # 711: container migrate (uid 1001) boleh stat file backup, tidak bisa list isi folder
 
 # Jalan sebagai uid user ini, supaya file backup dimiliki `deploy` (bukan root) dan bisa dihapus retensi.
 docker run --rm -u "$(id -u):$(id -g)" \

@@ -25,7 +25,7 @@ Host github-himsi
 EOF
 cat ~/.ssh/github_himsi.pub   # tempel di GitHub -> repo -> Settings -> Deploy keys (read-only)
 git clone git@github-himsi:skylann1/hismi-smart-system-2.0.git /opt/himsi-smart-system
-mkdir -p /opt/backups/himsi && chmod 700 /opt/backups/himsi
+mkdir -p /opt/backups/himsi && chmod 711 /opt/backups/himsi   # 711: container migrate (uid 1001) perlu bisa stat file backup
 
 # 3. (deploy) env
 cd /opt/himsi-smart-system/deploy
@@ -55,6 +55,7 @@ docker compose --profile tools run --rm migrate                      # dry-run, 
 umask 077
 F=firestore-$(date -u +%Y%m%d-%H%M%S).json
 docker compose --profile tools run --rm -T migrate --dump > /opt/backups/himsi/$F   # backup Firestore
+python3 -c "import json,sys; json.load(open(sys.argv[1]))" /opt/backups/himsi/$F && echo "backup JSON valid"   # WAJIB lolos sebelum --apply
 docker compose --profile tools run --rm migrate --apply --backup-file /backup/$F
 ```
 
