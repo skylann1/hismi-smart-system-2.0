@@ -9,6 +9,9 @@ const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const URL_RE = new RegExp(`${escapeRegExp(SUPABASE_PREFIX)}([^\\s"'<>()\\\\]+)`, "g");
 const SAFE_NAME = /^[A-Za-z0-9._-]+$/;
 
+/** Tanda baca kalimat di ujung URL yang tertangkap regex (bukan bagian nama file), mis. "." atau ",". */
+const trailingPunct = (m: string) => m.match(/[.,;:!?]+$/)?.[0] ?? "";
+
 function isPlainObject(v: unknown): v is Record<string, unknown> {
   if (v === null || typeof v !== "object") return false;
   const proto = Object.getPrototypeOf(v);
@@ -20,7 +23,10 @@ function isPlainObject(v: unknown): v is Record<string, unknown> {
  * Objek non-plain (Timestamp, Date, DocumentReference, ...) dikembalikan apa adanya.
  * Nilai yang tidak berubah dikembalikan sebagai referensi yang sama.
  */
-export function rewriteValue(value: unknown): { value: unknown; files: string[] } {
+export function rewriteValue(
+  value: unknown,
+  mode: "local" | { placeholder: string } = "local"
+): { value: unknown; files: string[] } {
   const files: string[] = [];
   const seen = new Set<string>();
 
@@ -35,6 +41,8 @@ export function rewriteValue(value: unknown): { value: unknown; files: string[] 
           files.push(file);
         }
       }
+      // placeholder: sumber gambar sudah hilang, ganti URL utuh (termasuk nama file) dengan gambar pengganti.
+      if (mode !== "local") return v.replace(URL_RE, (m) => mode.placeholder + m.slice(m.length - trailingPunct(m).length));
       return v.split(SUPABASE_PREFIX).join(LOCAL_PREFIX);
     }
     if (Array.isArray(v)) {

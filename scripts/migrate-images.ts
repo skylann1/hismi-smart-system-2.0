@@ -72,7 +72,9 @@ async function dump(db: admin.firestore.Firestore) {
   log(`Dump selesai: ${n} dokumen.`);
 }
 
-async function scan(db: admin.firestore.Firestore) {
+const PLACEHOLDER = "/placeholder.svg";
+
+async function scan(db: admin.firestore.Firestore, mode: "local" | { placeholder: string }) {
   const changes: Change[] = [];
   const files = new Set<string>();
   const perCollection = new Map<string, Set<string>>();
@@ -81,7 +83,7 @@ async function scan(db: admin.firestore.Firestore) {
   for await (const doc of allDocs(db)) {
     scanned++;
     for (const [field, val] of Object.entries(doc.data())) {
-      const r = rewriteValue(val);
+      const r = rewriteValue(val, mode);
       if (r.files.length === 0 && r.value === val) continue;
       changes.push({ ref: doc.ref, field, value: r.value, updateTime: doc.updateTime });
       r.files.forEach((f) => files.add(f));
@@ -100,6 +102,8 @@ async function main() {
   if (args.includes("--dump")) return dump(db);
 
   const apply = args.includes("--apply");
+  // Sumber gambar (Supabase) sudah tidak ada: ganti semua URL mati dengan placeholder, tanpa mengunduh apa pun.
+  const clearDead = args.includes("--clear-dead");
   const backupIdx = args.indexOf("--backup-file");
   const backupFile = backupIdx >= 0 ? args[backupIdx + 1] : undefined;
 
@@ -108,13 +112,13 @@ async function main() {
       log("--apply butuh --backup-file <path> yang sudah ada dan tidak kosong (buat dulu dengan --dump).");
       process.exit(1);
     }
-    if (!process.env.UPLOAD_DIR) {
+    if (!clearDead && !process.env.UPLOAD_DIR) {
       log("--apply butuh env UPLOAD_DIR yang diset eksplisit.");
       process.exit(1);
     }
   }
 
-  const { changes, files, perCollection, scanned } = await scan(db);
+  const { changes, files, perCollection, scanned } = await scan(db, clearDead ? { placeholder: PLACEHOLDER } : "local");
   log(`Dokumen dipindai: ${scanned}`);
   for (const [col, docs] of perCollection) log(`  ${col}: ${docs.size} dokumen berubah`);
   log(`Field berubah: ${changes.length}, file unik: ${files.length}`);
@@ -124,16 +128,20 @@ async function main() {
     return;
   }
 
-  log(`Mengunduh ${files.length} file ke ${process.env.UPLOAD_DIR} ...`);
-  const dl = await downloadAll(files, process.env.UPLOAD_DIR!, fetch);
-  if (dl.failed.length > 0) {
-    log(`GAGAL ${dl.failed.length} file. Firestore TIDAK diubah:`);
-    const summary = summarizeFailures(dl.failed);
-    if (summary) log(summary);
-    else for (const f of dl.failed) log(`  ${f.file}: ${f.reason}`);
-    process.exit(1);
+  if (clearDead) {
+    log(`Mode --clear-dead: ${files.length} URL Supabase diganti dengan ${PLACEHOLDER} (tanpa unduhan). Menulis ulang Firestore ...`);
+  } else {
+    log(`Mengunduh ${files.length} file ke ${process.env.UPLOAD_DIR} ...`);
+    const dl = await downloadAll(files, process.env.UPLOAD_DIR!, fetch);
+    if (dl.failed.length > 0) {
+      log(`GAGAL ${dl.failed.length} file. Firestore TIDAK diubah:`);
+      const summary = summarizeFailures(dl.failed);
+      if (summary) log(summary);
+      else for (const f of dl.failed) log(`  ${f.file}: ${f.reason}`);
+      process.exit(1);
+    }
+    log(`Semua ${dl.ok.length} file ada di disk. Menulis ulang Firestore ...`);
   }
-  log(`Semua ${dl.ok.length} file ada di disk. Menulis ulang Firestore ...`);
 
   try {
     // FieldPath supaya nama field yang mengandung titik tidak dibaca sebagai path bersarang.

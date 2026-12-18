@@ -226,3 +226,31 @@ describe("writeChanges", () => {
     expect(batches.every((b) => b.committed)).toBe(true);
   });
 });
+
+describe("rewriteValue placeholder mode (source gone)", () => {
+  const mode = { placeholder: "/placeholder.svg" };
+
+  it("replaces a whole url with the placeholder and still lists the file", () => {
+    const r = rewriteValue(url("users/1.png"), mode);
+    expect(r.value).toBe("/placeholder.svg");
+    expect(r.files).toEqual(["users/1.png"]);
+  });
+
+  it("replaces urls nested in objects, arrays and long text", () => {
+    const r = rewriteValue(
+      { foto: url("users/1.png"), extra: [url("blog/2.png")], teks: `lihat ${url("blog/3.png")}. selesai`, nama: "Budi" },
+      mode
+    );
+    expect(r.value).toEqual({
+      foto: "/placeholder.svg",
+      extra: ["/placeholder.svg"],
+      teks: "lihat /placeholder.svg. selesai",
+      nama: "Budi",
+    });
+  });
+
+  it("leaves values without a supabase url untouched (same reference)", () => {
+    const input = { foto: "/uploads/users/1.png" };
+    expect(rewriteValue(input, mode).value).toBe(input);
+  });
+});
