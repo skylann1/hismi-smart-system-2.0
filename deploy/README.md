@@ -44,7 +44,7 @@ docker compose exec caddy caddy validate --config /etc/caddy/Caddyfile \
   && docker compose exec caddy caddy reload --config /etc/caddy/Caddyfile
 
 # 7. (deploy) cron backup: tambahkan SATU baris ini lewat `crontab -e`
-# 0 19 * * * bash /opt/himsi-smart-system/deploy/scripts/backup.sh >> /opt/backups/himsi/backup.log 2>&1
+# 0 19 * * * umask 077; bash /opt/himsi-smart-system/deploy/scripts/backup.sh >> /opt/backups/himsi/backup.log 2>&1
 ```
 
 ## Migrasi gambar (sekali jalan)

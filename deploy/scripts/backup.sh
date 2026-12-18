@@ -17,7 +17,10 @@ chmod 711 "$BACKUP_DIR"  # 711: container migrate (uid 1001) boleh stat file bac
 docker run --rm -u "$(id -u):$(id -g)" \
   -v "$VOLUME":/data:ro \
   -v "$BACKUP_DIR":/out \
-  alpine tar czf "/out/uploads-$STAMP.tar.gz.tmp" -C /data .
+  alpine sh -c 'umask 077; tar czf "/out/uploads-'"$STAMP"'.tar.gz.tmp" -C /data .'
+# Folder backup 711 (supaya container migrate bisa stat dump Firestore), jadi file HARUS privat:
+# umask container tidak mewarisi umask host, kunci eksplisit ke 600.
+chmod 600 "$BACKUP_DIR/uploads-$STAMP.tar.gz.tmp"
 mv "$BACKUP_DIR/uploads-$STAMP.tar.gz.tmp" "$BACKUP_DIR/uploads-$STAMP.tar.gz"
 
 find "$BACKUP_DIR" -type f -name 'uploads-*.tar.gz' -mtime +"$BACKUP_KEEP_DAYS" -delete
