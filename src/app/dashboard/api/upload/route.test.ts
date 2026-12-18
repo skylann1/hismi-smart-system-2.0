@@ -28,7 +28,7 @@ describe("POST /dashboard/api/upload", () => {
     const body = await res.json();
     expect(res.status).toBe(200);
     expect(body.success).toBe(true);
-    expect(body.url).toMatch(/^\/uploads\/payment-proofs\/\d+-[a-z0-9]+\.png$/);
+    expect(body.url).toMatch(/^\/uploads\/payment-proofs\/\d+-[a-f0-9]{32}\.png$/);
   });
 
   it("rejects a folder outside the allowlist with 400", async () => {

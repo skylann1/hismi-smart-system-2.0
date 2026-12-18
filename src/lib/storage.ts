@@ -77,7 +77,8 @@ export async function uploadImage(file: File, folder: string = "users"): Promise
       return { success: false, error: "Tipe file tidak didukung (hanya JPG, PNG, WEBP, GIF)." };
     }
 
-    const fileName = `${Date.now()}-${randomBytes(4).toString("hex")}.${type}`;
+    // 16 byte acak: URL bukti bayar tidak bisa ditebak walau hanya dilindungi login.
+    const fileName = `${Date.now()}-${randomBytes(16).toString("hex")}.${type}`;
     const target = resolveUploadPath([folder, fileName]);
     if (!target) return { success: false, error: "Path tujuan tidak valid." };
 

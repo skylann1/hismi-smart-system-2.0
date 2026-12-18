@@ -64,7 +64,7 @@ describe("uploadImage", () => {
   it("stores a valid png and returns a relative /uploads url", async () => {
     const res = await uploadImage(png(), "users");
     expect(res.success).toBe(true);
-    expect(res.url).toMatch(/^\/uploads\/users\/\d+-[a-z0-9]+\.png$/);
+    expect(res.url).toMatch(/^\/uploads\/users\/\d+-[a-f0-9]{32}\.png$/);
     const onDisk = path.join(dir, "users", path.basename(res.url!));
     expect(fs.existsSync(onDisk)).toBe(true);
   });
