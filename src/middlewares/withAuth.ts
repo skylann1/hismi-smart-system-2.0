@@ -22,6 +22,9 @@ export default function withAuth(
 ) {
   return async (req: NextRequest, next: NextFetchEvent) => {
     const pathname = req.nextUrl.pathname;
+    // Di belakang reverse proxy (container HOSTNAME=0.0.0.0) req.url berisi alamat internal.
+    // Redirect dan callbackUrl harus memakai origin publik dari NEXTAUTH_URL.
+    const origin = process.env.NEXTAUTH_URL ? new URL(process.env.NEXTAUTH_URL).origin : req.nextUrl.origin;
     const needAuth = requireAuth.some((path) => pathname.startsWith(path));
 
     if (needAuth) {
@@ -31,8 +34,8 @@ export default function withAuth(
       });
 
       if (!token) {
-        const url = new URL("/member/login", req.url);
-        url.searchParams.set("callbackUrl", encodeURI(req.url));
+        const url = new URL("/member/login", origin);
+        url.searchParams.set("callbackUrl", encodeURI(new URL(req.nextUrl.pathname + req.nextUrl.search, origin).toString()));
         return NextResponse.redirect(url);
       }
 
@@ -59,7 +62,7 @@ export default function withAuth(
         const isAllowed = allowedPaths.some(path => pathname.startsWith(path));
 
         if (!isAllowed) {
-          return NextResponse.redirect(new URL("/dashboard/pemilu/votes", req.url));
+          return NextResponse.redirect(new URL("/dashboard/pemilu/votes", origin));
         }
         return middleware(req, next);
       }
@@ -72,7 +75,7 @@ export default function withAuth(
         }
         // Other kehadiran pages need specific roles
         if (!hasRole([ROLES.EDITOR_ABSENSI, ROLES.SETTINGS])) {
-          return NextResponse.redirect(new URL("/dashboard", req.url));
+          return NextResponse.redirect(new URL("/dashboard", origin));
         }
       }
 
@@ -90,7 +93,7 @@ export default function withAuth(
 
       for (const rule of restrictions) {
         if (pathname.startsWith(rule.path) && !hasRole(rule.roles)) {
-          return NextResponse.redirect(new URL("/dashboard", req.url));
+          return NextResponse.redirect(new URL("/dashboard", origin));
         }
       }
     }
