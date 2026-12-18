@@ -3,6 +3,7 @@ import {
     addTransaction,
     getTransactions,
 } from "@/lib/firebase/financialServices";
+import { isLocalUploadUrl } from "@/lib/uploadUrl";
 
 // GET - Fetch all transactions (with optional type filter)
 export async function GET(req: NextRequest) {
@@ -62,6 +63,13 @@ export async function POST(req: NextRequest) {
         if (tipe !== "pemasukan" && tipe !== "pengeluaran") {
             return NextResponse.json(
                 { success: false, message: "Tipe must be 'pemasukan' or 'pengeluaran'" },
+                { status: 400 }
+            );
+        }
+
+        if (buktiUrl && !isLocalUploadUrl(buktiUrl, "transaction-proofs")) {
+            return NextResponse.json(
+                { success: false, message: "Bukti transaksi harus diunggah lewat aplikasi." },
                 { status: 400 }
             );
         }

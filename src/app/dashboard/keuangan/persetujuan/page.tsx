@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { hasAccess, ROLES } from "@/lib/roles";
 import { FiCheck, FiX, FiEye, FiFilter } from "react-icons/fi";
 import Image from "next/image";
+import { isLocalUploadUrl } from "@/lib/uploadUrl";
 
 interface Payment {
     id: string;
@@ -274,15 +275,22 @@ export default function PersetujuanPage() {
 
                                 <div className="mb-4">
                                     {/* unoptimized: bukti bayar butuh cookie login, dan optimizer
-                                        next/image tidak meneruskan cookie (hasilnya 400). */}
-                                    <Image
-                                        unoptimized
-                                        src={selectedPayment.buktiUrl}
-                                        alt="Bukti pembayaran"
-                                        width={800}
-                                        height={600}
-                                        className="w-full h-auto rounded-lg border border-gray-300"
-                                    />
+                                        next/image tidak meneruskan cookie (hasilnya 400).
+                                        Hanya URL upload lokal yang dirender: buktiUrl berasal dari input anggota. */}
+                                    {isLocalUploadUrl(selectedPayment.buktiUrl, "payment-proofs") ? (
+                                        <Image
+                                            unoptimized
+                                            src={selectedPayment.buktiUrl}
+                                            alt="Bukti pembayaran"
+                                            width={800}
+                                            height={600}
+                                            className="w-full h-auto rounded-lg border border-gray-300"
+                                        />
+                                    ) : (
+                                        <p className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+                                            Bukti tidak valid: file tidak berasal dari unggahan aplikasi.
+                                        </p>
+                                    )}
                                 </div>
 
                                 <div className="mb-4">
