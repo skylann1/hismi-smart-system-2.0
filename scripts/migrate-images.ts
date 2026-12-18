@@ -9,9 +9,9 @@
  */
 import fs from "node:fs";
 import admin from "firebase-admin";
-import { downloadAll, rewriteValue } from "./migrate-lib";
+import { downloadAll, rewriteValue, summarizeFailures, writeChanges, type FieldChange } from "./migrate-lib";
 
-type Change = { ref: admin.firestore.DocumentReference; field: string; value: unknown };
+type Change = FieldChange;
 
 const log = (...args: unknown[]) => console.error(...args);
 
@@ -83,7 +83,7 @@ async function scan(db: admin.firestore.Firestore) {
     for (const [field, val] of Object.entries(doc.data())) {
       const r = rewriteValue(val);
       if (r.files.length === 0 && r.value === val) continue;
-      changes.push({ ref: doc.ref, field, value: r.value });
+      changes.push({ ref: doc.ref, field, value: r.value, updateTime: doc.updateTime });
       r.files.forEach((f) => files.add(f));
       const key = doc.ref.parent.id;
       if (!perCollection.has(key)) perCollection.set(key, new Set());
@@ -128,24 +128,26 @@ async function main() {
   const dl = await downloadAll(files, process.env.UPLOAD_DIR!, fetch);
   if (dl.failed.length > 0) {
     log(`GAGAL ${dl.failed.length} file. Firestore TIDAK diubah:`);
-    for (const f of dl.failed) log(`  ${f.file}: ${f.reason}`);
+    const summary = summarizeFailures(dl.failed);
+    if (summary) log(summary);
+    else for (const f of dl.failed) log(`  ${f.file}: ${f.reason}`);
     process.exit(1);
   }
   log(`Semua ${dl.ok.length} file ada di disk. Menulis ulang Firestore ...`);
 
-  let batch = db.batch();
-  let ops = 0;
-  for (const c of changes) {
+  try {
     // FieldPath supaya nama field yang mengandung titik tidak dibaca sebagai path bersarang.
-    batch.update(c.ref, new admin.firestore.FieldPath(c.field), c.value);
-    if (++ops === 400) {
-      await batch.commit();
-      batch = db.batch();
-      ops = 0;
+    const docs = await writeChanges(changes, () => db.batch(), (f) => new admin.firestore.FieldPath(f));
+    log(`Selesai: ${changes.length} field di ${docs} dokumen ditulis ulang.`);
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : String(err);
+    if (/FAILED_PRECONDITION|precondition/i.test(msg)) {
+      log("Sebagian dokumen diubah orang setelah dipindai, batch itu dibatalkan (tidak ada yang tertimpa).");
+      log("Jalankan --apply sekali lagi: aman, file yang sudah ada dilewati.");
+      process.exit(2);
     }
+    throw err;
   }
-  if (ops > 0) await batch.commit();
-  log(`Selesai: ${changes.length} field di ${new Set(changes.map((c) => c.ref.path)).size} dokumen ditulis ulang.`);
 }
 
 main().catch((err) => {

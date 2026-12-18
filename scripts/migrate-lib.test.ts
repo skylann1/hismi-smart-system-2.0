@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { SUPABASE_PREFIX, rewriteValue, downloadAll } from "./migrate-lib";
+import { SUPABASE_PREFIX, rewriteValue, downloadAll, summarizeFailures, writeChanges } from "./migrate-lib";
 
 const url = (file: string) => `${SUPABASE_PREFIX}${file}`;
 const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(24, 1)]);
@@ -117,5 +117,112 @@ describe("downloadAll", () => {
     const r = await downloadAll(["users/1.png"], dir, fetchFn as unknown as typeof fetch);
     expect(r.failed).toEqual([{ file: "users/1.png", reason: "bukan gambar (JPG/PNG/WEBP/GIF)" }]);
     expect(fs.existsSync(path.join(dir, "users", "1.png"))).toBe(false);
+  });
+});
+
+describe("rewriteValue punctuation", () => {
+  it("does not swallow a trailing period or comma after a url in text", () => {
+    const r = rewriteValue(`Lihat ${url("blog/1.png")}. Lalu ${url("blog/2.png")}, selesai`);
+    expect(r.files).toEqual(["blog/1.png", "blog/2.png"]);
+    expect(r.value).toBe("Lihat /uploads/blog/1.png. Lalu /uploads/blog/2.png, selesai");
+  });
+});
+
+describe("downloadAll when the source is unreachable", () => {
+  let dir: string;
+  beforeEach(() => {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), "himsi-mig-down-"));
+  });
+  afterEach(() => {
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+  const unreachable = vi.fn(async () => {
+    throw Object.assign(new TypeError("fetch failed"), { cause: { code: "ENOTFOUND" } });
+  });
+
+  it("puts the network cause code in the failure reason", async () => {
+    const r = await downloadAll(["users/1.png"], dir, unreachable as unknown as typeof fetch);
+    expect(r.failed).toEqual([{ file: "users/1.png", reason: "fetch failed (ENOTFOUND)" }]);
+  });
+
+  it("keeps a pre-seeded local file that is a valid image", async () => {
+    fs.mkdirSync(path.join(dir, "users"), { recursive: true });
+    fs.writeFileSync(path.join(dir, "users", "1.png"), PNG);
+    const r = await downloadAll(["users/1.png"], dir, unreachable as unknown as typeof fetch);
+    expect(r.ok).toEqual(["users/1.png"]);
+    expect(r.failed).toEqual([]);
+  });
+
+  it("still fails a pre-seeded local file that is not an image", async () => {
+    fs.mkdirSync(path.join(dir, "users"), { recursive: true });
+    fs.writeFileSync(path.join(dir, "users", "1.png"), "<html>");
+    const r = await downloadAll(["users/1.png"], dir, unreachable as unknown as typeof fetch);
+    expect(r.failed.map((f) => f.file)).toEqual(["users/1.png"]);
+  });
+});
+
+describe("summarizeFailures", () => {
+  it("explains in one line when every failure has the same cause", () => {
+    const line = summarizeFailures([
+      { file: "users/1.png", reason: "fetch failed (ENOTFOUND)" },
+      { file: "users/2.png", reason: "fetch failed (ENOTFOUND)" },
+    ]);
+    expect(line).toContain("2");
+    expect(line).toContain("ENOTFOUND");
+    expect(line).toContain("tidak bisa dijangkau");
+  });
+
+  it("returns null when causes differ", () => {
+    expect(summarizeFailures([
+      { file: "a/1.png", reason: "HTTP 404" },
+      { file: "a/2.png", reason: "fetch failed (ENOTFOUND)" },
+    ])).toBeNull();
+  });
+});
+
+describe("writeChanges", () => {
+  const makeDb = () => {
+    const batches: { updates: unknown[][]; committed: boolean }[] = [];
+    const newBatch = () => {
+      const b = { updates: [] as unknown[][], committed: false };
+      batches.push(b);
+      return {
+        update: (...args: unknown[]) => { b.updates.push(args); },
+        commit: async () => { b.committed = true; },
+      };
+    };
+    return { batches, newBatch };
+  };
+  const fp = (f: string) => `FP(${f})`;
+
+  it("writes all fields of one document in a single update guarded by lastUpdateTime", async () => {
+    const { batches, newBatch } = makeDb();
+    const ref = { path: "users/u1" };
+    const t = { t: 1 };
+    const n = await writeChanges(
+      [
+        { ref, field: "imageUrl", value: "/uploads/users/1.png", updateTime: t },
+        { ref, field: "foto", value: "/uploads/users/2.png", updateTime: t },
+      ],
+      newBatch,
+      fp
+    );
+    expect(n).toBe(1);
+    expect(batches).toHaveLength(1);
+    expect(batches[0].updates).toEqual([
+      [ref, "FP(imageUrl)", "/uploads/users/1.png", "FP(foto)", "/uploads/users/2.png", { lastUpdateTime: t }],
+    ]);
+    expect(batches[0].committed).toBe(true);
+  });
+
+  it("starts a new batch every 400 documents", async () => {
+    const { batches, newBatch } = makeDb();
+    const changes = Array.from({ length: 401 }, (_, i) => ({
+      ref: { path: `absen/${i}` }, field: "foto", value: "/uploads/users/1.png", updateTime: { t: i },
+    }));
+    const n = await writeChanges(changes, newBatch, fp);
+    expect(n).toBe(401);
+    expect(batches.map((b) => b.updates.length)).toEqual([400, 1]);
+    expect(batches.every((b) => b.committed)).toBe(true);
   });
 });

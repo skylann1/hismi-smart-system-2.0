@@ -28,7 +28,8 @@ export function rewriteValue(value: unknown): { value: unknown; files: string[] 
     if (typeof v === "string") {
       if (!v.includes(SUPABASE_PREFIX)) return v;
       for (const m of v.matchAll(URL_RE)) {
-        const file = m[1].split(/[?#]/)[0];
+        // Tanda baca kalimat setelah URL ("…/1.png.") bukan bagian nama file.
+        const file = m[1].split(/[?#]/)[0].replace(/[.,;:!?]+$/, "");
         if (!seen.has(file)) {
           seen.add(file);
           files.push(file);
@@ -61,7 +62,23 @@ export function rewriteValue(value: unknown): { value: unknown; files: string[] 
   return { value: walk(value), files };
 }
 
-type DownloadResult = { ok: string[]; failed: { file: string; reason: string }[] };
+type Failure = { file: string; reason: string };
+type DownloadResult = { ok: string[]; failed: Failure[] };
+
+/** Pesan error + kode penyebab jaringan (mis. "fetch failed (ENOTFOUND)"). */
+function describeError(err: unknown): string {
+  if (!(err instanceof Error)) return String(err);
+  const code = (err as { cause?: { code?: string } }).cause?.code;
+  return code ? `${err.message} (${code})` : err.message;
+}
+
+/** Satu baris penjelasan kalau semua kegagalan punya penyebab yang sama; selain itu null. */
+export function summarizeFailures(failed: Failure[]): string | null {
+  if (failed.length === 0) return null;
+  const reason = failed[0].reason;
+  if (!failed.every((f) => f.reason === reason)) return null;
+  return `Semua ${failed.length} file gagal dengan penyebab sama: ${reason} — sumber gambar (Supabase) kemungkinan tidak bisa dijangkau.`;
+}
 
 /** Mengunduh tiap `<folder>/<file>` dari Supabase ke `outDir/<folder>/<file>`. Tidak pernah menulis di luar `outDir`. */
 export async function downloadAll(files: string[], outDir: string, fetchFn: typeof fetch): Promise<DownloadResult> {
@@ -86,7 +103,14 @@ export async function downloadAll(files: string[], outDir: string, fetchFn: type
 
     try {
       if (fs.existsSync(target)) {
-        const head = await fetchFn(src, { method: "HEAD" });
+        let head: Response;
+        try {
+          head = await fetchFn(src, { method: "HEAD" });
+        } catch (err: unknown) {
+          // Sumber tidak terjangkau: salinan lokal yang sudah ada dipakai kalau memang gambar valid.
+          if (detectImageType(await fs.promises.readFile(target))) return null;
+          return describeError(err);
+        }
         const length = head.headers.get("content-length");
         if (head.ok && length !== null && !head.headers.get("content-encoding") && Number(length) === fs.statSync(target).size) {
           return null;
@@ -109,7 +133,40 @@ export async function downloadAll(files: string[], outDir: string, fetchFn: type
       return null;
     } catch (err: unknown) {
       await fs.promises.rm(tmp, { force: true });
-      return err instanceof Error ? err.message : String(err);
+      return describeError(err);
     }
   }
+}
+
+export type FieldChange = { ref: { path: string }; field: string; value: unknown; updateTime: unknown };
+type BatchLike = { update: (...args: never[]) => unknown; commit: () => Promise<unknown> };
+
+/**
+ * Menulis perubahan per dokumen: semua field satu dokumen dalam SATU update, dengan prasyarat
+ * lastUpdateTime = waktu saat dipindai. Kalau dokumen diedit orang setelah dipindai, commit batch
+ * gagal (FAILED_PRECONDITION) alih-alih menimpa editan itu. Migrasi aman diulang.
+ * Mengembalikan jumlah dokumen yang ditulis.
+ */
+export async function writeChanges(
+  changes: FieldChange[],
+  newBatch: () => BatchLike,
+  toFieldPath: (field: string) => unknown,
+  docsPerBatch = 400
+): Promise<number> {
+  const byDoc = new Map<string, { ref: FieldChange["ref"]; updateTime: unknown; pairs: unknown[] }>();
+  for (const c of changes) {
+    const entry = byDoc.get(c.ref.path) ?? { ref: c.ref, updateTime: c.updateTime, pairs: [] };
+    entry.pairs.push(toFieldPath(c.field), c.value);
+    byDoc.set(c.ref.path, entry);
+  }
+
+  const docs = [...byDoc.values()];
+  for (let i = 0; i < docs.length; i += docsPerBatch) {
+    const batch = newBatch();
+    for (const d of docs.slice(i, i + docsPerBatch)) {
+      (batch.update as (...args: unknown[]) => unknown)(d.ref, ...d.pairs, { lastUpdateTime: d.updateTime });
+    }
+    await batch.commit();
+  }
+  return docs.length;
 }
