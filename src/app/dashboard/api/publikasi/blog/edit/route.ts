@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { NextResponse, NextRequest } from "next/server";
 import { updateBlog, getDataById } from "@/lib/firebase/services";
-import { uploadImage, deleteImage } from "@/lib/supabase/services";
+import { replaceImage } from "@/lib/storage";
 
 export async function PATCH(req: NextRequest) {
     try {
@@ -28,11 +28,8 @@ export async function PATCH(req: NextRequest) {
         const coverField = data.get("cover");
 
         if (coverField instanceof File) {
-            if (oldCoverUrl as string) {
-                await deleteImage(oldCoverUrl, "images");
-            }
-
-            const uploadRes = await uploadImage(coverField, "blog");
+            // Upload baru dulu; cover lama hanya dihapus kalau upload berhasil.
+            const uploadRes = await replaceImage(oldCoverUrl, coverField, "blog");
             if (!uploadRes.success)
                 throw new Error(uploadRes.error || "Failed to upload cover image");
 
@@ -51,9 +48,7 @@ export async function PATCH(req: NextRequest) {
             if (field instanceof File) {
                 const oldUrl =
                     index === 0 ? gambarTambahan.gambar1 : gambarTambahan.gambar2;
-                if (oldUrl) await deleteImage(oldUrl, "images");
-
-                const uploadRes = await uploadImage(field, "blog");
+                const uploadRes = await replaceImage(oldUrl, field, "blog");
                 if (!uploadRes.success)
                     throw new Error(uploadRes.error || "Failed to upload image");
 

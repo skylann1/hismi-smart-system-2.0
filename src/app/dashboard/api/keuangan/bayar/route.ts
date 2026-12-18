@@ -3,6 +3,7 @@ import {
     submitPayment,
     getPaymentsByUser,
 } from "@/lib/firebase/financialServices";
+import { isLocalUploadUrl } from "@/lib/uploadUrl";
 
 // GET - Fetch user's payment history
 export async function GET(req: NextRequest) {
@@ -65,6 +66,14 @@ export async function POST(req: NextRequest) {
         ) {
             return NextResponse.json(
                 { success: false, message: "Semua field wajib diisi" },
+                { status: 400 }
+            );
+        }
+
+        // Bukti hanya boleh file yang diunggah lewat aplikasi (ditampilkan langsung di browser bendahara).
+        if (!isLocalUploadUrl(buktiUrl, "payment-proofs")) {
+            return NextResponse.json(
+                { success: false, message: "Bukti transfer harus diunggah lewat aplikasi." },
                 { status: 400 }
             );
         }

@@ -1,14 +1,20 @@
 import { NextRequest, NextResponse } from "next/server";
+import { getToken } from "next-auth/jwt";
 import { submitVote, checkUserVoted, getPemiluConfig } from "@/lib/firebase/services";
 
 export async function POST(req: NextRequest) {
   try {
-    const body = await req.json();
-    const { userId, paslonId, userProfile } = body; 
-    // CATATAN: Idealnya userId diambil dari Session/Token di server (NextAuth), bukan dari body request (tidak aman).
-    // Tapi untuk contoh ini kita ambil dari body.
+    // Identitas pemilih HANYA dari sesi (JWT), bukan dari body request.
+    const token = await getToken({ req, secret: process.env.NEXT_AUTH_SECRET_TOKEN });
+    const userId = token?.id as string | undefined;
+    if (!userId) {
+      return NextResponse.json({ success: false, message: "Silakan login terlebih dahulu." }, { status: 401 });
+    }
 
-    if (!userId || !paslonId) {
+    const body = await req.json();
+    const { paslonId, userProfile } = body;
+
+    if (!paslonId) {
       return NextResponse.json({ success: false, message: "Data tidak lengkap" }, { status: 400 });
     }
 

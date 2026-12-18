@@ -1,0 +1,15 @@
+# HIMSI Smart System — disalin ke /opt/proxy/sites/himsi.caddy, lalu reload Caddy bersama.
+# Upstream memakai alias unik di jaringan Docker "proxy":
+#   himsi-app -> deploy/docker-compose.yml (service app, port 3000)
+
+himsikaliabang.my.id {
+	encode zstd gzip
+	reverse_proxy himsi-app:3000 {
+		# Matikan buffering supaya streaming/Suspense App Router jalan.
+		flush_interval -1
+	}
+}
+
+www.himsikaliabang.my.id {
+	redir https://himsikaliabang.my.id{uri} permanent
+}

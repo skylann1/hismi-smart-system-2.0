@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getFirestore, doc, updateDoc, deleteDoc, getDoc } from "firebase/firestore";
 import { app } from "@/lib/firebase/config";
+import { isLocalUploadUrl } from "@/lib/uploadUrl";
 
 const firestore = getFirestore(app);
 
@@ -49,6 +50,13 @@ export async function PUT(
     try {
         const { id: transactionId } = await params;
         const body = await req.json();
+
+        if (body.buktiUrl && !isLocalUploadUrl(body.buktiUrl, "transaction-proofs")) {
+            return NextResponse.json(
+                { success: false, message: "Bukti transaksi harus diunggah lewat aplikasi." },
+                { status: 400 }
+            );
+        }
 
         const transactionRef = doc(firestore, "transactions", transactionId);
 

@@ -1,5 +1,5 @@
 import { NextResponse, NextRequest } from "next/server";
-import { uploadImage, deleteImage } from "@/lib/supabase/services";
+import { replaceImage } from "@/lib/storage";
 import { updateDivisiDesc, getDataByNama } from "@/lib/firebase/services";
 import { DivisiSettingsType } from "@/types";
 
@@ -29,20 +29,17 @@ export async function PATCH(req: NextRequest) {
       image5: typeof oldImages?.image5 === 'string' ? oldImages.image5 : null,
     };
 
-    // Helper function upload + hapus lama
+    // Upload baru dulu; gambar lama hanya dihapus kalau upload berhasil.
+    // Kalau ditolak, URL lama dipertahankan dan kegagalannya dilaporkan.
+    const failures: string[] = [];
     const handleImageUpdate = async (
       key: keyof typeof updatedImages,
       newFile: File | null
     ) => {
       if (newFile) {
-        // Hapus gambar lama kalau ada
-        const oldUrl = oldImages?.[key];
-        if (oldUrl && typeof oldUrl === 'string') {
-          await deleteImage(oldUrl, "images");
-        }
-        // Upload gambar baru
-        const { url } = await uploadImage(newFile, "divisi");
-        updatedImages[key] = url ?? null;
+        const res = await replaceImage(updatedImages[key], newFile, "divisi");
+        if (res.success && res.url) updatedImages[key] = res.url;
+        else failures.push(`${key}: ${res.error ?? "upload gagal"}`);
       }
     };
 
@@ -58,6 +55,13 @@ export async function PATCH(req: NextRequest) {
     // Need to cast to satisfy the strict type if necessary, but matching shape should be enough
     const updateData: Partial<DivisiSettingsType> = { images: updatedImages };
     await updateDivisiDesc("divisi", "bph", updateData);
+
+    if (failures.length > 0) {
+      return NextResponse.json(
+        { success: false, message: `Sebagian gambar ditolak: ${failures.join("; ")}`, data: updatedImages },
+        { status: 400 }
+      );
+    }
 
     return NextResponse.json({
       success: true,

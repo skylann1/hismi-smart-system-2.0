@@ -1,5 +1,5 @@
 import { updatePaslon, getPaslonById } from "@/lib/firebase/services";
-import { uploadImage, deleteImage } from "@/lib/supabase/services";
+import { replaceImage } from "@/lib/storage";
 import { NextRequest, NextResponse } from "next/server";
 
 // ... imports lainnya
@@ -24,15 +24,9 @@ export async function PATCH(req: NextRequest) {
     // 3. LOGIC FOTO KETUA
     const fileKetua = formData.get("foto_ketua") as File | null;
     if (fileKetua && fileKetua.size > 0) {
-      // User upload baru:
-      // A. Hapus foto lama di Supabase (Bersih-bersih)
-      if (urlKetua) await deleteImage(urlKetua, "images");
-
-      // B. Upload foto baru
-      const upKetua = await uploadImage(fileKetua, "paslon-ketua");
-      if (!upKetua.success) throw new Error("Gagal upload foto ketua baru");
-
-      // C. Update URL
+      // Upload baru dulu; foto lama hanya dihapus kalau upload berhasil.
+      const upKetua = await replaceImage(urlKetua, fileKetua, "paslon-ketua");
+      if (!upKetua.success) throw new Error(`Gagal upload foto ketua baru: ${upKetua.error}`);
       urlKetua = upKetua.url;
     }
 
@@ -40,9 +34,8 @@ export async function PATCH(req: NextRequest) {
     const fileWakil = formData.get("foto_wakil") as File | null;
     if (fileWakil && fileWakil.size > 0) {
       // Sama kayak ketua logic-nya
-      if (urlWakil) await deleteImage(urlWakil, "images");
-      const upWakil = await uploadImage(fileWakil, "paslon-wakil");
-      if (!upWakil.success) throw new Error("Gagal upload foto wakil baru");
+      const upWakil = await replaceImage(urlWakil, fileWakil, "paslon-wakil");
+      if (!upWakil.success) throw new Error(`Gagal upload foto wakil baru: ${upWakil.error}`);
       urlWakil = upWakil.url;
     }
 
