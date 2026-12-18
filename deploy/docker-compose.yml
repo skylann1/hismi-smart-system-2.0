@@ -1,0 +1,69 @@
+# Stack aplikasi HIMSI Smart System di VPS (Next.js saja; database tetap Firestore).
+# HTTPS dipegang proxy BERSAMA di /opt/proxy, yang meneruskan himsikaliabang.my.id
+# ke alias "himsi-app" di jaringan Docker "proxy" (lihat deploy/himsi.caddy).
+#
+# Jalankan dari folder deploy/:   docker compose up -d --build
+# Nilai ${...} dibaca dari deploy/.env (gitignored), salin dari app.env.example.
+
+name: himsi
+
+services:
+  app:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+      args:
+        NEXT_PUBLIC_BASE_URL: ${NEXT_PUBLIC_BASE_URL}
+        NEXT_PUBLIC_FIREBASE_API_KEY: ${NEXT_PUBLIC_FIREBASE_API_KEY}
+        NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN: ${NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN}
+        NEXT_PUBLIC_FIREBASE_PROJECT_ID: ${NEXT_PUBLIC_FIREBASE_PROJECT_ID}
+        NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET: ${NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET}
+        NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID: ${NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID}
+        NEXT_PUBLIC_FIREBASE_APP_ID: ${NEXT_PUBLIC_FIREBASE_APP_ID}
+    image: himsi-app:latest
+    env_file: .env
+    environment:
+      TZ: Asia/Jakarta
+      UPLOAD_DIR: /data/uploads
+      # Caddy memakai ulang koneksi upstream hingga 2 menit, sedangkan default Node
+      # hanya 5 detik: tanpa ini sesekali muncul 502. Harus > idle Caddy (catatan Rachel).
+      KEEP_ALIVE_TIMEOUT: "125000"
+    restart: unless-stopped
+    expose:
+      - "3000"
+    volumes:
+      - uploads:/data/uploads
+    networks:
+      proxy:
+        aliases:
+          - himsi-app
+
+  # Sekali jalan: migrasi gambar Supabase -> volume uploads. Tidak ikut `up`.
+  #   docker compose --profile tools run --rm migrate                 (dry-run)
+  #   docker compose --profile tools run --rm -T migrate --dump > /opt/backups/himsi/firestore-<waktu>.json
+  #   docker compose --profile tools run --rm migrate --apply --backup-file /backup/<nama-file>
+  migrate:
+    profiles: ["tools"]
+    image: node:22-bookworm-slim
+    user: "1001:1001"
+    env_file: .env
+    environment:
+      HOME: /tmp
+      UPLOAD_DIR: /data/uploads
+    volumes:
+      - ../:/src:ro
+      - uploads:/data/uploads
+      - /opt/backups/himsi:/backup:ro
+    entrypoint: ["sh", "/src/deploy/scripts/migrate-images.sh"]
+    networks:
+      - default
+
+volumes:
+  # Nama akhirnya himsi_uploads (prefix nama project). Dibackup oleh deploy/scripts/backup.sh.
+  uploads:
+
+networks:
+  proxy:
+    # Sudah ada di VPS: docker network create --subnet 172.30.0.0/24 --ip-range 172.30.0.128/25 proxy
+    external: true
+    name: proxy

@@ -1,0 +1,16 @@
+node_modules
+.next
+.git
+.claude
+.superpowers
+.vercel
+graphify-out
+docs
+# rahasia & data pribadi: JANGAN masuk image
+.env*
+deploy/.env
+exports
+database_schema.*
+tsc_output.txt
+.local-uploads
+*.tsbuildinfo

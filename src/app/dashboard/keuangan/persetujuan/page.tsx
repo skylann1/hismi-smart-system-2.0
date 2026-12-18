@@ -273,7 +273,10 @@ export default function PersetujuanPage() {
                                 <h2 className="text-xl font-bold mb-4">Bukti Pembayaran</h2>
 
                                 <div className="mb-4">
+                                    {/* unoptimized: bukti bayar butuh cookie login, dan optimizer
+                                        next/image tidak meneruskan cookie (hasilnya 400). */}
                                     <Image
+                                        unoptimized
                                         src={selectedPayment.buktiUrl}
                                         alt="Bukti pembayaran"
                                         width={800}
